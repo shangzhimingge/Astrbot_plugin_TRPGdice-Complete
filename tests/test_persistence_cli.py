@@ -38,7 +38,7 @@ class PersistenceCliTests(unittest.TestCase):
         first = self._run()
         self.assertEqual(first.returncode, 0, first.stderr)
         self.assertIn("0 份可读取的人物卡 JSON", first.stdout)
-        self.assertIn("1 份可读取的群设置 JSON", first.stdout)
+        self.assertIn("1 份可读取的设置 JSON", first.stdout)
         migrated = self.target / "settings" / "groups" / "123.json"
         self.assertEqual(migrated.read_bytes(), original.read_bytes())
         self.assertTrue(original.exists())
@@ -58,7 +58,7 @@ class PersistenceCliTests(unittest.TestCase):
         result = self._run()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("1 份可读取的人物卡 JSON", result.stdout)
-        self.assertIn("1 份可读取的群设置 JSON", result.stdout)
+        self.assertIn("1 份可读取的设置 JSON", result.stdout)
         self.assertEqual(
             json.loads((self.target / "chara_data" / "42" / "24" / "card.json").read_text(encoding="utf-8")),
             card,
@@ -69,6 +69,24 @@ class PersistenceCliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("未找到可读取的人物卡或群设置 JSON", result.stderr)
         self.assertFalse(self.target.exists())
+
+    def test_unrelated_or_invalid_settings_json_does_not_count_as_data(self):
+        cases = {
+            "unrelated layout": ("archive/groups/123.json", '{"enabled": false}'),
+            "unknown kind": ("other/123.json", '{"enabled": false}'),
+            "malformed json": ("groups/123.json", "not json"),
+            "non-object json": ("groups/123.json", '["enabled"]'),
+        }
+        for label, (relative, content) in cases.items():
+            with self.subTest(label=label):
+                settings = self.plugin_dir / "data" / "settings" / relative
+                settings.parent.mkdir(parents=True, exist_ok=True)
+                settings.write_text(content, encoding="utf-8")
+                result = self._run()
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("未找到可读取的人物卡或群设置 JSON", result.stderr)
+                self.assertFalse(self.target.exists())
+                settings.unlink()
 
     def test_settings_mismatch_is_preserved_and_rejected(self):
         source = self._settings(content={"enabled": False})

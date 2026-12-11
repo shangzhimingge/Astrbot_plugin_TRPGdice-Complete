@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 
 
 PLAYER_DATA_DIR = "player_data"
+SETTING_KINDS = ("groups", "bots", "aliases")
 
 
 def _legacy_sources(plugin_dir: Path) -> dict[str, Path]:
@@ -55,20 +56,24 @@ def _count_cards(root: Path) -> int:
 
 
 def _count_settings(root: Path) -> int:
-    """Count readable JSON objects used by the plugin's persisted settings."""
+    """Count readable JSON objects at the plugin's persisted settings paths."""
     count = 0
     if not root.is_dir():
         return count
-    for path in root.rglob("*.json"):
-        if not path.is_file():
+    for kind in SETTING_KINDS:
+        folder = root / kind
+        if not folder.is_dir():
             continue
-        try:
-            with path.open(encoding="utf-8") as stream:
-                settings = json.load(stream)
-        except (UnicodeError, json.JSONDecodeError):
-            continue
-        if isinstance(settings, dict):
-            count += 1
+        for path in folder.glob("*.json"):
+            if not path.is_file():
+                continue
+            try:
+                with path.open(encoding="utf-8") as stream:
+                    settings = json.load(stream)
+            except (UnicodeError, json.JSONDecodeError):
+                continue
+            if isinstance(settings, dict):
+                count += 1
     return count
 
 
@@ -130,7 +135,7 @@ def main():
         result = "已复制并校验" if migrated else "持久目录已包含旧数据"
         print(
             f"{result}，持久目录中有 {target_count} 份可读取的人物卡 JSON，"
-            f"{target_settings} 份可读取的群设置 JSON：{target}"
+            f"{target_settings} 份可读取的设置 JSON：{target}"
         )
     except (OSError, RuntimeError) as exc:
         parser.error(f"无法迁移数据：{exc}")

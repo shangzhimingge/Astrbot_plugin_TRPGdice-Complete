@@ -54,6 +54,24 @@ def _count_cards(root: Path) -> int:
     return count
 
 
+def _count_settings(root: Path) -> int:
+    """Count readable JSON objects used by the plugin's persisted settings."""
+    count = 0
+    if not root.is_dir():
+        return count
+    for path in root.rglob("*.json"):
+        if not path.is_file():
+            continue
+        try:
+            with path.open(encoding="utf-8") as stream:
+                settings = json.load(stream)
+        except (UnicodeError, json.JSONDecodeError):
+            continue
+        if isinstance(settings, dict):
+            count += 1
+    return count
+
+
 def migrate_player_data(plugin_dir: Path, target: Path) -> bool:
     """Publish the first complete legacy snapshot, leaving both stores intact."""
     if target.is_dir():
@@ -93,19 +111,27 @@ def main():
         sources = _legacy_sources(plugin_dir)
         legacy_count = _count_cards(plugin_dir / "chara_data")
         target_count = _count_cards(target / "chara_data")
-        if not legacy_count and not target_count:
+        legacy_settings = _count_settings(plugin_dir / "data" / "settings")
+        target_settings = _count_settings(target / "settings")
+        if not legacy_count and not target_count and not legacy_settings and not target_settings:
             parser.error(
-                "旧目录和持久目录均未找到可读取的人物卡 JSON。"
-                f"请核对 AstrBot 的实际数据目录，暂勿卸载旧插件。旧目录：{plugin_dir / 'chara_data'}"
+                "旧目录和持久目录均未找到可读取的人物卡或群设置 JSON。"
+                f"请核对 AstrBot 的实际数据目录，暂勿卸载旧插件。旧目录：{plugin_dir}"
             )
         migrated = migrate_player_data(plugin_dir, target)
         if not migrated and not _contains_snapshot(sources, target):
             parser.error(f"持久目录与旧数据有差异，已保留两份数据。请在更新前另行备份旧目录：{target}")
         target_count = _count_cards(target / "chara_data")
-        if target_count < max(legacy_count, 1):
+        target_settings = _count_settings(target / "settings")
+        if target_count < legacy_count:
             parser.error(f"持久目录内的人物卡文件数不足，请核对后再升级：{target}")
+        if not target_count and not target_settings:
+            parser.error(f"持久目录中没有可读取的人物卡或群设置 JSON，请核对后再升级：{target}")
         result = "已复制并校验" if migrated else "持久目录已包含旧数据"
-        print(f"{result}，持久目录中有 {target_count} 份可读取的人物卡 JSON：{target}")
+        print(
+            f"{result}，持久目录中有 {target_count} 份可读取的人物卡 JSON，"
+            f"{target_settings} 份可读取的群设置 JSON：{target}"
+        )
     except (OSError, RuntimeError) as exc:
         parser.error(f"无法迁移数据：{exc}")
 
